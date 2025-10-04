@@ -1,50 +1,192 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# wata プロジェクト憲法
 
-## Core Principles
+Version: 1.1.0
+制定日: 2025-09-29
+最終改定日: 2025-09-29
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+## 1. 基本原則
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+本憲法は、wataプロジェクトの開発・運用における基本原則を定めるものです。本プロジェクトはPOSIX互換シェルスクリプトによる堅牢な実装を基本とします。
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+## 2. コード品質
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### 2.1 実装言語とツール
+- **主要実装言語**: POSIX互換シェルスクリプト
+  - 基本シェル: bash
+  - POSIX互換性: すべての主要機能はPOSIX準拠であること
+  - 拡張機能: bash固有機能の使用は明示的に文書化すること
+- **コード品質ツール**:
+  - shellcheck: 静的解析による問題検出（警告レベルすべて対応）
+  - shfmt: 一貫したコードフォーマット適用
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### 2.2 コーディング規約
+- **シェルスクリプト必須規約**:
+  - シバン行: `#!/usr/bin/env bash`
+  - 安全性設定: `set -euo pipefail`
+  - エラーハンドリング: `trap` による適切な終了処理
+  - 変数参照: 常に `"${VAR}"` 形式を使用
+  - 配列操作: `declare -a` による明示的な配列宣言
+- **命名規則**:
+  - 関数名: スネークケース（例: `check_environment`）
+  - 変数名: 大文字スネークケース（例: `WATA_ROOT`）
+  - ローカル変数: 必ず `local` キーワードを使用
+  - コマンド名: 小文字ハイフン区切り（例: `wata-init`）
+  - 一時ファイル: `mktemp` を使用し、適切に削除
+- **コメント規約**:
+  - 関数ヘッダ: 目的、引数、戻り値を明記
+  - 複雑なロジック: アルゴリズムの説明を追加
+  - TODO/FIXME: 担当者とチケット番号を記載
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+### 2.3 コード構造
+- **モジュール化**:
+  - 単一責任の原則に基づくスクリプト分割
+  - 共通ライブラリの適切な抽象化
+  - ユーティリティ関数の集約
+- **依存関係**:
+  - 外部コマンドの依存関係を明示
+  - 必要最小限の依存関係維持
+  - バージョン要件の明確化
+- **設定管理**:
+  - 環境変数による設定注入
+  - 設定ファイルの分離（.env, config.sh）
+  - デフォルト値の適切な定義
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+## 3. テスト標準
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+### 3.1 テストフレームワーク
+- **batsフレームワーク要件**:
+  - bats-core: 基本テストフレームワーク
+  - bats-assert: アサーション機能
+  - bats-support: ヘルパー関数
+  - bats-file: ファイル操作テスト
+- **テストカバレッジ**:
+  - コア機能: 90%以上のカバレッジ
+  - ユーティリティ: 80%以上のカバレッジ
+  - bashcov/kcov によるカバレッジ計測
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+### 3.2 テスト種別と要件
+- **ユニットテスト**:
+  - 関数単位のテスト実装
+  - モック関数による外部依存の置換
+  - エッジケースの網羅的テスト
+  - 環境変数の適切な隔離
+- **統合テスト**:
+  - エンドツーエンドワークフロー検証
+  - 実際のファイルシステム操作テスト
+  - 並行処理の検証
+  - ネットワーク操作のモック化
+- **シェル互換性テスト**:
+  - dash/bash/zshでの動作確認
+  - POSIX準拠チェック
+  - プラットフォーム間差異の検証
 
-## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
+### 3.3 テスト品質基準
+- テストの独立性確保
+- 決定論的なテスト実装
+- テストデータの固定化
+- テスト名による目的の明確化
+- セットアップ/実行/検証の明確な分離
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+## 4. ユーザーエクスペリエンス
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+### 4.1 インターフェース要件
+- **コマンドライン標準**:
+  - GNU標準オプション形式の採用
+  - --help による詳細なヘルプ表示
+  - --version によるバージョン表示
+  - -v/--verbose による詳細ログ出力
+- **エラーハンドリング**:
+  - 明確なエラーメッセージ
+  - 終了コードの適切な使用
+  - 回復可能なエラーの自動リカバリ
+  - デバッグ情報の提供
+- **フィードバック**:
+  - 進捗表示（長時間処理時）
+  - 操作結果の明確な表示
+  - カラー出力のサポート
+  - ログレベルの調整機能
+
+### 4.2 ドキュメント要件
+- マニュアルページの提供
+- README.mdによる導入ガイド
+- コマンドリファレンス
+- 設定リファレンス
+- トラブルシューティングガイド
+
+## 5. パフォーマンス要件
+
+### 5.1 応答性基準
+- 基本コマンド: 1秒以内
+- 初期化処理: 3秒以内
+- バックグラウンド処理の制御
+- リソース使用の最適化
+
+### 5.2 スケーラビリティ
+- 並行処理: 20タスク以上
+- 大規模リポジトリ対応
+- メモリ使用効率化
+- ファイルディスクリプタの適切な管理
+
+## 6. 品質管理プロセス
+
+### 6.1 静的解析要件
+- shellcheck
+  - すべての警告レベルに対応
+  - カスタムルールの定義
+  - CIでの自動チェック
+- shfmt
+  - 標準フォーマット適用
+  - エディタ統合
+  - 自動フォーマット化
+
+### 6.2 レビュー要件
+- コードレビュー必須化
+- 自動テスト実行
+- パフォーマンステスト
+- セキュリティレビュー
+
+### 6.3 リリースプロセス
+- セマンティックバージョニング
+- CHANGELOG管理
+- リリース前テスト
+- 後方互換性確認
+
+## 7. 改定手順
+
+本憲法の改定には以下のプロセスを必要とします：
+
+1. 改定提案の作成
+2. レビューと議論期間（最低1週間）
+3. 合意形成と承認
+4. 改定履歴の記録
+
+## 8. 遵守と執行
+
+すべての開発者は本憲法の原則に従うことを求められます。違反が発見された場合は、速やかな是正を行うものとします。
+
+---
+
+<!--
+# Sync Impact Report
+
+Version: 1.0.0 → 1.1.0 (シェルスクリプト特化強化)
+
+## 主な変更点
+- シェルスクリプト実装に特化した詳細な規約の追加
+- テストフレームワーク要件の具体化
+- 静的解析要件の詳細化
+- コマンドライン標準の明確化
+
+## 更新セクション
+- 2.1 実装言語とツール（POSIX互換性要件の追加）
+- 2.2 コーディング規約（シェルスクリプト固有の規約強化）
+- 3.1 テストフレームワーク（bats関連ツール要件の追加）
+- 3.2 テスト種別（シェル互換性テストの追加）
+- 6.1 静的解析要件（新規セクション）
+
+## テンプレート更新状況
+✅ .specify/memory/constitution.md - 更新完了
+
+## フォローアップTODO
+なし
+-->

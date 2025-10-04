@@ -1,0 +1,130 @@
+name: wata
+version: 1.0.0
+description: Git Worktree & Tmux Task Manager
+
+commands:
+  start:
+    description: タスク用のGit worktreeとtmuxセッションを作成/再利用
+    usage: wata start <task_name> [options]
+    arguments:
+      task_name:
+        type: string
+        pattern: ^[a-z0-9-]+$
+        description: タスク名（小文字英数字とハイフンのみ）
+    options:
+      --base:
+        type: string
+        description: ワークツリー作成元のブランチ名（デフォルト：現在のブランチ）
+        required: false
+      --reuse:
+        type: boolean
+        description: 既存のワークツリーを再利用（対話なし）
+        required: false
+      --recreate:
+        type: boolean
+        description: 既存のワークツリーを削除/バックアップして新規作成（対話なし）
+        required: false
+    behavior:
+      existing_worktree:
+        no_options: ユーザーに再利用/新規作成の選択を促す
+        reuse_option: 既存ワークツリーを再利用、tmuxセッションのみ新規作成
+        recreate_option: 既存ワークツリーを削除/バックアップ、その後新規作成
+    exit_codes:
+      0: 成功
+      1: 一般的なエラー
+      2: 無効な引数
+      3: Gitリポジトリでない
+      4: tmuxセッション名の衝突
+      5: ワークツリー作成失敗
+      6: 既存ワークツリーの状態エラー
+
+  attach:
+    description: 既存のtmuxセッションに接続
+    usage: wata attach <task_name>
+    arguments:
+      task_name:
+        type: string
+        pattern: ^[a-z0-9-]+$
+        description: タスク名
+    exit_codes:
+      0: 成功
+      1: 一般的なエラー
+      2: 無効な引数
+      3: セッションが存在しない
+
+  stop:
+    description: tmuxセッションを終了
+    usage: wata stop <task_name>
+    arguments:
+      task_name:
+        type: string
+        pattern: ^[a-z0-9-]+$
+        description: タスク名
+    exit_codes:
+      0: 成功
+      1: 一般的なエラー
+      2: 無効な引数
+      3: セッションが存在しない
+
+  list:
+    description: 管理中のタスク一覧を表示
+    usage: wata list [options]
+    options:
+      --json:
+        type: boolean
+        description: JSON形式で出力
+        required: false
+      --active:
+        type: boolean
+        description: アクティブなタスクのみ表示
+        required: false
+    exit_codes:
+      0: 成功
+      1: 一般的なエラー
+
+  config:
+    description: 設定ファイルの管理
+    usage: wata config [command] [options]
+    subcommands:
+      show:
+        description: 現在の設定を表示
+        usage: wata config show
+        exit_codes:
+          0: 成功
+          1: 設定ファイル読み込みエラー
+      init:
+        description: デフォルト設定ファイルを作成
+        usage: wata config init [--force]
+        options:
+          --force:
+            type: boolean
+            description: 既存ファイルを上書き
+            required: false
+        exit_codes:
+          0: 成功
+          1: ファイル作成エラー
+          2: 既存ファイルが存在（--force未指定）
+
+global_options:
+  -h, --help:
+    description: ヘルプを表示
+  -v, --version:
+    description: バージョンを表示
+  --verbose:
+    description: 詳細なログを出力
+
+error_format: |
+  Error: {message}
+  Code: {code}
+  Details: {details}
+  Suggestion: {suggestion}
+
+validation:
+  task_name:
+    min_length: 1
+    max_length: 64
+    pattern: ^[a-z0-9-]+$
+    error_messages:
+      pattern: "タスク名は小文字英数字とハイフンのみ使用可能です"
+      min_length: "タスク名は1文字以上である必要があります"
+      max_length: "タスク名は64文字以下である必要があります"

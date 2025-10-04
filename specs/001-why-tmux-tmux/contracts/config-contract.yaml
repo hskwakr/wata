@@ -1,0 +1,69 @@
+name: wata-config
+version: 1.0.0
+description: Configuration file contract for wata
+
+file:
+  path: ~/.wt.config.yaml
+  format: YAML
+  encoding: UTF-8
+  required: false  # デフォルト値を使用するため任意
+
+schema:
+  type: object
+  properties:
+    wt_dir:
+      type: string
+      description: ワークツリーベースディレクトリのパス
+      default: $HOME/.wt
+      example: /home/user/.wt
+      pattern: ^/.+$  # 絶対パスのみ
+  additionalProperties: false  # 将来の拡張用に制限
+
+validation:
+  wt_dir:
+    required: false
+    type: string
+    min_length: 1
+    pattern: ^/.+$
+    error_messages:
+      pattern: "パスは絶対パスである必要があります"
+      min_length: "パスは1文字以上である必要があります"
+
+examples:
+  minimal:
+    wt_dir: /home/user/.wt
+  
+  custom_location:
+    wt_dir: /data/development/worktrees
+
+default_config:
+  wt_dir: $HOME/.wt
+
+loading_behavior:
+  file_exists:
+    - Parse YAML file
+    - Validate schema
+    - Apply configuration
+    - Log info message
+  file_missing:
+    - Use default configuration
+    - Log debug message
+  parse_error:
+    - Log error message
+    - Fall back to default configuration
+    - Continue execution
+  validation_error:
+    - Log error message with details
+    - Fall back to default configuration
+    - Continue execution
+
+environment_variables:
+  # 環境変数による上書きはサポートしない（設定ファイルのみ）
+  supported: false
+  reason: "シンプルな設定管理を優先"
+
+migration:
+  # 将来のバージョンアップ時の設定移行
+  version: 1.0.0
+  migration_supported: false
+  notes: "初回リリースのため移行は不要"

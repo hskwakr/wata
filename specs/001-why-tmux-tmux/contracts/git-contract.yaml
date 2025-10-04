@@ -1,0 +1,118 @@
+name: wata-git
+version: 1.0.0
+description: Git操作のコントラクト定義
+
+functions:
+  check_repository:
+    description: カレントディレクトリがGitリポジトリかチェック
+    returns:
+      type: boolean
+      description: Gitリポジトリの場合true
+    errors:
+      - code: NOT_GIT_REPO
+        message: "現在のディレクトリはGitリポジトリではありません"
+
+  get_repo_info:
+    description: リポジトリ情報を取得
+    returns:
+      type: object
+      properties:
+        path:
+          type: string
+          description: リポジトリのルートパス（絶対パス）
+        name:
+          type: string
+          description: リポジトリ名
+    errors:
+      - code: NOT_GIT_REPO
+        message: "Gitリポジトリ情報の取得に失敗しました"
+
+  create_worktree:
+    description: 新しいワークツリーを作成
+    parameters:
+      task_name:
+        type: string
+        pattern: ^[a-z0-9-]+$
+        description: タスク名
+      base_branch:
+        type: string
+        description: 作成元のブランチ名
+        required: false
+    returns:
+      type: object
+      properties:
+        path:
+          type: string
+          description: 作成されたワークツリーのパス
+        branch:
+          type: string
+          description: 作成されたブランチ名
+    errors:
+      - code: INVALID_TASK_NAME
+        message: "無効なタスク名です"
+      - code: INVALID_BASE_BRANCH
+        message: "指定されたブランチが存在しません"
+      - code: WORKTREE_EXISTS
+        message: "ワークツリーは既に存在します"
+      - code: WORKTREE_CREATE_FAILED
+        message: "ワークツリーの作成に失敗しました"
+
+  get_current_branch:
+    description: 現在のブランチ名を取得
+    returns:
+      type: string
+      description: 現在のブランチ名
+    errors:
+      - code: NO_BRANCH
+        message: "ブランチ名の取得に失敗しました"
+
+  check_worktree:
+    description: ワークツリーの存在確認
+    parameters:
+      task_name:
+        type: string
+        pattern: ^[a-z0-9-]+$
+        description: タスク名
+    returns:
+      type: object
+      properties:
+        exists:
+          type: boolean
+          description: ワークツリーが存在する場合true
+        path:
+          type: string
+          description: 存在する場合のワークツリーパス
+    errors:
+      - code: INVALID_TASK_NAME
+        message: "無効なタスク名です"
+
+  get_worktree_list:
+    description: 全ワークツリーのリストを取得
+    returns:
+      type: array
+      items:
+        type: object
+        properties:
+          path:
+            type: string
+            description: ワークツリーのパス
+          branch:
+            type: string
+            description: ブランチ名
+    errors:
+      - code: LIST_FAILED
+        message: "ワークツリーリストの取得に失敗しました"
+
+validation:
+  worktree_path:
+    pattern: ^\.wt/[^/]+/[a-z0-9-]+$
+    description: ワークツリーのパスパターン
+  branch_name:
+    pattern: ^wt/[a-z0-9-]+$
+    description: ブランチ名のパターン
+
+error_format: |
+  Git Error: {message}
+  Code: {code}
+  Command: {command}
+  Details: {details}

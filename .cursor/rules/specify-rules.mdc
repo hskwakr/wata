@@ -1,0 +1,30 @@
+# wata Development Guidelines
+
+Auto-generated from all feature plans. Last updated: 2025-09-30
+
+## Active Technologies
+- Python 3.11+ + Git, tmux, direnv (optional) (001-why-tmux-tmux)
+- POSIX互換シェルスクリプト (bash) + Git, tmux (001-why-tmux-tmux)
+- ファイルシステム (ワークツリー、設定ファイル) (001-why-tmux-tmux)
+- POSIX互換シェルスクリプト (bash 4.0+) + Git 2.0+, tmux 2.0+, YAML parser (yq or python-yaml) (001-why-tmux-tmux)
+- ファイルシステム（ワークツリー、設定ファイル） (001-why-tmux-tmux)
+
+## Project Structure
+```
+src/
+tests/
+```
+
+## Commands
+cd src [ONLY COMMANDS FOR ACTIVE TECHNOLOGIES][ONLY COMMANDS FOR ACTIVE TECHNOLOGIES] pytest [ONLY COMMANDS FOR ACTIVE TECHNOLOGIES][ONLY COMMANDS FOR ACTIVE TECHNOLOGIES] ruff check .
+
+## Code Style
+Python 3.11+: Follow standard conventions
+
+## Recent Changes
+- 001-why-tmux-tmux: Added POSIX互換シェルスクリプト (bash 4.0+) + Git 2.0+, tmux 2.0+, YAML parser (yq or python-yaml)
+- 001-why-tmux-tmux: Added POSIX互換シェルスクリプト (bash) + Git, tmux
+- 001-why-tmux-tmux: Added Python 3.11+ + Git, tmux, direnv (optional)
+
+<!-- MANUAL ADDITIONS START -->
+<!-- MANUAL ADDITIONS END -->

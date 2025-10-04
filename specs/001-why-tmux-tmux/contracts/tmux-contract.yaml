@@ -1,0 +1,130 @@
+name: wata-tmux
+version: 1.0.0
+description: tmux操作のコントラクト定義
+
+functions:
+  create_session:
+    description: 新しいtmuxセッションを作成
+    parameters:
+      repo_name:
+        type: string
+        description: リポジトリ名
+      task_name:
+        type: string
+        pattern: ^[a-z0-9-]+$
+        description: タスク名
+      path:
+        type: string
+        description: 作業ディレクトリのパス
+    returns:
+      type: object
+      properties:
+        name:
+          type: string
+          description: 作成されたセッション名
+        status:
+          type: string
+          enum: [running]
+          description: セッションの状態
+    errors:
+      - code: SESSION_EXISTS
+        message: "セッションは既に存在します"
+      - code: INVALID_PATH
+        message: "無効なパスです"
+      - code: CREATE_FAILED
+        message: "セッションの作成に失敗しました"
+
+  attach_session:
+    description: 既存のtmuxセッションに接続
+    parameters:
+      repo_name:
+        type: string
+        description: リポジトリ名
+      task_name:
+        type: string
+        pattern: ^[a-z0-9-]+$
+        description: タスク名
+    returns:
+      type: boolean
+      description: 接続成功時true
+    errors:
+      - code: SESSION_NOT_FOUND
+        message: "セッションが見つかりません"
+      - code: ATTACH_FAILED
+        message: "セッションへの接続に失敗しました"
+
+  stop_session:
+    description: tmuxセッションを終了
+    parameters:
+      repo_name:
+        type: string
+        description: リポジトリ名
+      task_name:
+        type: string
+        pattern: ^[a-z0-9-]+$
+        description: タスク名
+    returns:
+      type: boolean
+      description: 終了成功時true
+    errors:
+      - code: SESSION_NOT_FOUND
+        message: "セッションが見つかりません"
+      - code: STOP_FAILED
+        message: "セッションの終了に失敗しました"
+
+  list_sessions:
+    description: tmuxセッションの一覧を取得
+    returns:
+      type: array
+      items:
+        type: object
+        properties:
+          name:
+            type: string
+            description: セッション名
+          status:
+            type: string
+            enum: [running, stopped]
+            description: セッションの状態
+          created_at:
+            type: string
+            format: date-time
+            description: セッション作成日時
+    errors:
+      - code: LIST_FAILED
+        message: "セッションリストの取得に失敗しました"
+
+  check_session:
+    description: セッションの存在確認
+    parameters:
+      repo_name:
+        type: string
+        description: リポジトリ名
+      task_name:
+        type: string
+        pattern: ^[a-z0-9-]+$
+        description: タスク名
+    returns:
+      type: object
+      properties:
+        exists:
+          type: boolean
+          description: セッションが存在する場合true
+        status:
+          type: string
+          enum: [running, stopped]
+          description: 存在する場合のセッション状態
+    errors:
+      - code: CHECK_FAILED
+        message: "セッションの確認に失敗しました"
+
+validation:
+  session_name:
+    pattern: ^[^/]+/[a-z0-9-]+$
+    description: セッション名のパターン（<repo_name>/<task_name>）
+
+error_format: |
+  Tmux Error: {message}
+  Code: {code}
+  Command: {command}
+  Details: {details}
