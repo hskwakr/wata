@@ -1,0 +1,671 @@
+#!/bin/bash
+# Git Worktree & Tmux Task Manager (wata)
+# Version: 1.0.0
+
+set -euo pipefail
+
+# スクリプトのディレクトリを取得
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+
+# ライブラリの読み込み
+source "$SCRIPT_DIR/../lib/utils.sh"
+source "$SCRIPT_DIR/../lib/validation.sh"
+source "$SCRIPT_DIR/../lib/config.sh"
+source "$SCRIPT_DIR/../lib/git.sh"
+source "$SCRIPT_DIR/../lib/tmux.sh"
+
+# メイン関数
+main() {
+    # グローバルオプションの解析
+    local verbose=false
+    
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --verbose)
+                verbose=true
+                shift
+                ;;
+            --help|-h)
+                show_help
+                exit 0
+                ;;
+            --version|-v)
+                show_version
+                exit 0
+                ;;
+            *)
+                break
+                ;;
+        esac
+    done
+    
+    # 詳細ログの設定
+    if [[ "$verbose" == "true" ]]; then
+        VERBOSE=true
+        set_log_level debug
+    else
+        VERBOSE=false
+        set_log_level info
+    fi
+    
+    # 設定の読み込み
+    load_config "$CONFIG_FILE" || {
+        warning "Failed to load configuration, using defaults"
+        set_default_config
+    }
+    
+    # 引数の確認
+    if [[ $# -eq 0 ]]; then
+        show_help
+        exit 0
+    fi
+
+    local command="$1"
+    shift
+
+    case "$command" in
+        start)
+            cmd_start "$@"
+            ;;
+        attach)
+            cmd_attach "$@"
+            ;;
+        stop)
+            cmd_stop "$@"
+            ;;
+        list)
+            cmd_list "$@"
+            ;;
+        config)
+            cmd_config "$@"
+            ;;
+        *)
+            error "Unknown command: $command"
+            show_help
+            exit 1
+            ;;
+    esac
+}
+
+# ヘルプの表示
+show_help() {
+    cat << EOF
+wata - Git Worktree & Tmux Task Manager
+
+USAGE:
+    wata <command> [options]
+
+COMMANDS:
+    start <task_name>    タスク用のGit worktreeとtmuxセッションを作成/再利用
+    attach <task_name>    既存のtmuxセッションに接続
+    stop <task_name>      tmuxセッションを終了
+    list                  管理中のタスク一覧を表示
+    config                設定ファイルの管理
+
+OPTIONS:
+    -h, --help           ヘルプを表示
+    -v, --version        バージョンを表示
+    --verbose            詳細なログを出力
+
+EXAMPLES:
+    wata start feature-auth
+    wata attach feature-auth
+    wata list
+    wata config show
+
+For more information, see: https://github.com/your-org/wata
+EOF
+}
+
+# バージョンの表示
+show_version() {
+    echo "wata version 1.0.0"
+}
+
+# コマンド実装
+cmd_start() {
+    local task_name=""
+    local base_branch=""
+    local reuse=false
+    local recreate=false
+    
+    # 引数の解析
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --base)
+                base_branch="$2"
+                shift 2
+                ;;
+            --reuse)
+                reuse=true
+                shift
+                ;;
+            --recreate)
+                recreate=true
+                shift
+                ;;
+            --help|-h)
+                show_start_help
+                exit 0
+                ;;
+            -*)
+                error "Unknown option: $1"
+                show_start_help
+                exit 2
+                ;;
+            *)
+                if [[ -z "$task_name" ]]; then
+                    task_name="$1"
+                else
+                    error "Extra argument: $1"
+                    show_start_help
+                    exit 2
+                fi
+                shift
+                ;;
+        esac
+    done
+    
+    # タスク名の検証
+    if [[ -z "$task_name" ]]; then
+        error "Task name is required"
+        show_start_help
+        exit 2
+    fi
+    
+    validate_task_name "$task_name" || exit 2
+    
+    # リポジトリの確認
+    check_repository || exit 3
+    
+    # リポジトリ情報の取得
+    eval "$(get_repo_info)" || exit 3
+    
+    # ベースブランチの決定
+    if [[ -z "$base_branch" ]]; then
+        base_branch=$(get_current_branch) || exit 3
+    fi
+    
+    # ベースブランチの存在確認
+    if ! check_branch_exists "$base_branch"; then
+        error "Base branch does not exist: $base_branch"
+        exit 3
+    fi
+    
+    # ワークツリーの存在確認
+    if check_worktree "$task_name"; then
+        if [[ "$reuse" == "true" ]]; then
+            reuse_worktree "$task_name" || exit 6
+        elif [[ "$recreate" == "true" ]]; then
+            remove_worktree "$task_name" || exit 6
+            create_worktree "$task_name" "$base_branch" || exit 5
+        else
+            # 対話的な選択
+            echo "Worktree already exists for task: $task_name"
+            echo "Reuse (r) or recreate (c)? [r/c]: "
+            read -r choice
+            case "$choice" in
+                r|reuse)
+                    reuse_worktree "$task_name" || exit 6
+                    ;;
+                c|recreate)
+                    remove_worktree "$task_name" || exit 6
+                    create_worktree "$task_name" "$base_branch" || exit 5
+                    ;;
+                *)
+                    error "Invalid choice: $choice"
+                    exit 2
+                    ;;
+            esac
+        fi
+    else
+        # 新規作成
+        create_worktree "$task_name" "$base_branch" || exit 5
+    fi
+    
+    # ワークツリーパスの取得
+    local worktree_path
+    worktree_path=$(get_worktree_path "$task_name")
+    
+    # セッション名の衝突確認
+    local session_name
+    session_name=$(generate_session_name "$REPO_NAME" "$task_name") || exit 2
+    
+    # セッションの存在確認
+    if check_session "$REPO_NAME" "$task_name"; then
+        error "Session already exists: $session_name"
+        exit 4
+    fi
+    
+    # tmuxセッションの作成
+    create_session "$REPO_NAME" "$task_name" "$worktree_path" || exit 4
+    
+    # セッションへの接続
+    attach_session "$REPO_NAME" "$task_name" || exit 3
+    
+    exit 0
+}
+
+cmd_attach() {
+    local task_name=""
+    
+    # 引数の解析
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --help|-h)
+                show_attach_help
+                exit 0
+                ;;
+            -*)
+                error "Unknown option: $1"
+                show_attach_help
+                exit 2
+                ;;
+            *)
+                if [[ -z "$task_name" ]]; then
+                    task_name="$1"
+                else
+                    error "Extra argument: $1"
+                    show_attach_help
+                    exit 2
+                fi
+                shift
+                ;;
+        esac
+    done
+    
+    # タスク名の検証
+    if [[ -z "$task_name" ]]; then
+        error "Task name is required"
+        show_attach_help
+        exit 2
+    fi
+    
+    validate_task_name "$task_name" || exit 2
+    
+    # リポジトリ情報の取得
+    eval "$(get_repo_info)" || exit 3
+    
+    # セッションの存在確認
+    if ! check_session "$REPO_NAME" "$task_name"; then
+        error "Session does not exist: $REPO_NAME/$task_name"
+        exit 3
+    fi
+    
+    # セッションの状態確認
+    local session_status
+    session_status=$(get_session_status "$REPO_NAME" "$task_name")
+    if [[ "$session_status" == "attached" ]]; then
+        warning "Session is already attached: $REPO_NAME/$task_name"
+    fi
+    
+    # セッションへの接続
+    attach_session "$REPO_NAME" "$task_name" || exit 3
+    
+    exit 0
+}
+
+cmd_stop() {
+    local task_name=""
+    
+    # 引数の解析
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --help|-h)
+                show_stop_help
+                exit 0
+                ;;
+            -*)
+                error "Unknown option: $1"
+                show_stop_help
+                exit 2
+                ;;
+            *)
+                if [[ -z "$task_name" ]]; then
+                    task_name="$1"
+                else
+                    error "Extra argument: $1"
+                    show_stop_help
+                    exit 2
+                fi
+                shift
+                ;;
+        esac
+    done
+    
+    # タスク名の検証
+    if [[ -z "$task_name" ]]; then
+        error "Task name is required"
+        show_stop_help
+        exit 2
+    fi
+    
+    validate_task_name "$task_name" || exit 2
+    
+    # リポジトリ情報の取得
+    eval "$(get_repo_info)" || exit 3
+    
+    # セッションの存在確認
+    if ! check_session "$REPO_NAME" "$task_name"; then
+        error "Session does not exist: $REPO_NAME/$task_name"
+        exit 3
+    fi
+    
+    # セッションの状態確認
+    local session_status
+    session_status=$(get_session_status "$REPO_NAME" "$task_name")
+    if [[ "$session_status" == "attached" ]]; then
+        warning "Session is currently attached: $REPO_NAME/$task_name"
+    fi
+    
+    # セッションの終了
+    stop_session "$REPO_NAME" "$task_name" || exit 3
+    
+    exit 0
+}
+
+cmd_list() {
+    local json_output=false
+    local active_only=false
+    
+    # 引数の解析
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --json)
+                json_output=true
+                shift
+                ;;
+            --active)
+                active_only=true
+                shift
+                ;;
+            --help|-h)
+                show_list_help
+                exit 0
+                ;;
+            -*)
+                error "Unknown option: $1"
+                show_list_help
+                exit 2
+                ;;
+            *)
+                error "Extra argument: $1"
+                show_list_help
+                exit 2
+                ;;
+        esac
+    done
+    
+    # リポジトリ情報の取得
+    eval "$(get_repo_info)" || exit 3
+    
+    # ワークツリーリストの取得
+    local worktrees
+    worktrees=$(get_worktree_list)
+    if [[ $? -ne 0 ]]; then
+        error "Failed to get worktree list"
+        exit 1
+    fi
+    
+    # アクティブフィルタリング
+    if [[ "$active_only" == "true" ]]; then
+        local active_worktrees=""
+        while IFS= read -r line; do
+            if [[ "$line" == "---" ]]; then
+                continue
+            elif [[ "$line" =~ ^TASK= ]]; then
+                local task_name="${line#TASK=}"
+                # セッションの存在確認
+                if check_session "$REPO_NAME" "$task_name"; then
+                    active_worktrees+="$line"$'\n'
+                fi
+            elif [[ "$line" =~ ^PATH= ]] || [[ "$line" =~ ^BRANCH= ]]; then
+                if [[ -n "$active_worktrees" ]]; then
+                    active_worktrees+="$line"$'\n'
+                fi
+            fi
+        done <<< "$worktrees"
+        worktrees="$active_worktrees"
+    fi
+    
+    # 出力の生成
+    if [[ "$json_output" == "true" ]]; then
+        echo "{"
+        echo "  \"tasks\": ["
+        local first=true
+        while IFS= read -r line; do
+            if [[ "$line" == "---" ]]; then
+                continue
+            elif [[ "$line" =~ ^TASK= ]]; then
+                if [[ "$first" == "false" ]]; then
+                    echo ","
+                fi
+                local task_name="${line#TASK=}"
+                echo "    {"
+                echo "      \"name\": \"$task_name\""
+                first=false
+            elif [[ "$line" =~ ^PATH= ]]; then
+                local path="${line#PATH=}"
+                echo "      \"path\": \"$path\""
+            elif [[ "$line" =~ ^BRANCH= ]]; then
+                local branch="${line#BRANCH=}"
+                echo "      \"branch\": \"$branch\""
+                echo "    }"
+            fi
+        done <<< "$worktrees"
+        echo "  ]"
+        echo "}"
+    else
+        echo "Active Tasks:"
+        while IFS= read -r line; do
+            if [[ "$line" == "---" ]]; then
+                continue
+            elif [[ "$line" =~ ^TASK= ]]; then
+                local task_name="${line#TASK=}"
+                echo "  $task_name"
+            elif [[ "$line" =~ ^PATH= ]]; then
+                local path="${line#PATH=}"
+                echo "    Path: $path"
+            elif [[ "$line" =~ ^BRANCH= ]]; then
+                local branch="${line#BRANCH=}"
+                echo "    Branch: $branch"
+                echo ""
+            fi
+        done <<< "$worktrees"
+    fi
+    
+    exit 0
+}
+
+cmd_config() {
+    local subcommand=""
+    
+    # 引数の解析
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            show|init)
+                if [[ -z "$subcommand" ]]; then
+                    subcommand="$1"
+                else
+                    error "Multiple subcommands specified"
+                    show_config_help
+                    exit 2
+                fi
+                shift
+                ;;
+            --help|-h)
+                show_config_help
+                exit 0
+                ;;
+            -*)
+                error "Unknown option: $1"
+                show_config_help
+                exit 2
+                ;;
+            *)
+                error "Extra argument: $1"
+                show_config_help
+                exit 2
+                ;;
+        esac
+    done
+    
+    # サブコマンドの実行
+    case "$subcommand" in
+        show)
+            show_config
+            ;;
+        init)
+            # 強制初期化の確認
+            local force=false
+            if [[ "$1" == "--force" ]]; then
+                force=true
+            fi
+            init_config "$force"
+            ;;
+        "")
+            error "Subcommand is required"
+            show_config_help
+            exit 2
+            ;;
+        *)
+            error "Unknown subcommand: $subcommand"
+            show_config_help
+            exit 2
+            ;;
+    esac
+    
+    exit 0
+}
+
+# ヘルプ関数
+show_start_help() {
+    cat << EOF
+Usage: wata start <task_name> [options]
+
+Create a new worktree and tmux session for a task.
+
+ARGUMENTS:
+    task_name         Task name (lowercase letters, numbers, and hyphens only)
+
+OPTIONS:
+    --base <branch>   Base branch for worktree creation (default: current branch)
+    --reuse           Reuse existing worktree (no prompt)
+    --recreate        Remove existing worktree and create new one (no prompt)
+    -h, --help        Show this help message
+
+EXAMPLES:
+    wata start feature-auth
+    wata start bug-fix-123 --base main
+    wata start feature-ui --reuse
+    wata start feature-api --recreate
+
+EXIT CODES:
+    0  Success
+    1  General error
+    2  Invalid arguments
+    3  Not a git repository
+    4  Tmux session name conflict
+    5  Worktree creation failed
+    6  Existing worktree state error
+EOF
+}
+
+show_attach_help() {
+    cat << EOF
+Usage: wata attach <task_name>
+
+Attach to an existing tmux session.
+
+ARGUMENTS:
+    task_name         Task name
+
+OPTIONS:
+    -h, --help        Show this help message
+
+EXAMPLES:
+    wata attach feature-auth
+    wata attach bug-fix-123
+
+EXIT CODES:
+    0  Success
+    1  General error
+    2  Invalid arguments
+    3  Session not found
+EOF
+}
+
+show_stop_help() {
+    cat << EOF
+Usage: wata stop <task_name>
+
+Stop a tmux session.
+
+ARGUMENTS:
+    task_name         Task name
+
+OPTIONS:
+    -h, --help        Show this help message
+
+EXAMPLES:
+    wata stop feature-auth
+    wata stop bug-fix-123
+
+EXIT CODES:
+    0  Success
+    1  General error
+    2  Invalid arguments
+    3  Session not found
+EOF
+}
+
+show_list_help() {
+    cat << EOF
+Usage: wata list [options]
+
+List managed tasks.
+
+OPTIONS:
+    --json            Output in JSON format
+    --active          Show only active tasks
+    -h, --help        Show this help message
+
+EXAMPLES:
+    wata list
+    wata list --json
+    wata list --active
+
+EXIT CODES:
+    0  Success
+    1  General error
+EOF
+}
+
+show_config_help() {
+    cat << EOF
+Usage: wata config <subcommand> [options]
+
+Manage configuration.
+
+SUBCOMMANDS:
+    show             Show current configuration
+    init             Initialize default configuration
+
+OPTIONS:
+    -h, --help        Show this help message
+
+EXAMPLES:
+    wata config show
+    wata config init
+    wata config init --force
+
+EXIT CODES:
+    0  Success
+    1  General error
+    2  Invalid arguments
+EOF
+}
+
+# メイン実行
+main "$@"
